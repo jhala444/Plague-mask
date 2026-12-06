@@ -1,0 +1,73 @@
+name: Render Plague Mask 3D
+
+on:
+  workflow_dispatch:
+    inputs:
+      language:
+        description: 'Language to render (en, hi, or both)'
+        required: true
+        default: 'en'
+        type: choice
+        options:
+          - en
+          - hi
+          - both
+      quality:
+        description: 'Draft (720p/30fps fast) or Final (2K/60fps)'
+        required: true
+        default: '--draft'
+        type: choice
+        options:
+          - --draft
+          - final
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python & Install numpy/scipy
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy scipy
+
+      - name: Install FFmpeg, Devanagari Fonts & Google Chrome
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core unzip wget
+          wget -q https://google.com
+          sudo apt-get install -y ./google-chrome-stable_current_amd64.deb
+          rm google-chrome-stable_current_amd64.deb
+
+      - name: Extract Project & Place Voiceovers
+        run: |
+          unzip -q project.zip
+          mkdir -p plague-mask/audio
+          [ -f en.mp3 ] && mv en.mp3 plague-mask/audio/en.mp3 || true
+          [ -f hi.mp3 ] && mv hi.mp3 plague-mask/audio/hi.mp3 || true
+
+      - name: Render Video
+        working-directory: plague-mask
+        env:
+          SOFTWARE_GL: "1"
+        run: |
+          if [ "${{ github.event.inputs.quality }}" = "--draft" ]; then
+            bash render.sh "${{ github.event.inputs.language }}" --draft
+          else
+            bash render.sh "${{ github.event.inputs.language }}"
+          fi
+
+      - name: Upload Rendered Videos
+        uses: actions/upload-artifact@v4
+        with:
+          name: plague-mask-videos
+          path: plague-mask/renders/*.mp4
+          
